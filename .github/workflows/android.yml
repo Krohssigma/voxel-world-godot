@@ -18,16 +18,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The uploaded archive contains a 7,719-byte transport prefix.
           tail -c +7720 voxel_world_godot_stage2_patch1.zip > /tmp/voxel_source.zip
-          # Two empty directory records have bad offsets; unzip still recovers
-          # all project files. Verify the actual project files, not empty dirs.
           unzip -oq /tmp/voxel_source.zip -d . || true
           test -s godot_port/project.godot
           test -s godot_port/scripts/main.gd
           test -s godot_port/main.tscn
-          echo "Recovered project files:"
-          find godot_port -maxdepth 3 -type f -print
+
+      - name: Apply Vector2i API correction
+        run: |
+          sed -i 's/\.max_axis()/\.max_axis_index()/g' godot_port/scripts/main.gd
+          if grep -n '\.max_axis()' godot_port/scripts/main.gd; then
+            echo "Old invalid Vector2i method remains"
+            exit 1
+          fi
+          grep -n 'max_axis_index' godot_port/scripts/main.gd
 
       - name: Install Godot 4
         uses: chickensoft-games/setup-godot@v2
@@ -36,7 +40,13 @@ jobs:
           use-dotnet: false
           include-templates: false
 
-      - name: Validate project and scripts
+      - name: Parse-check project and scripts
+        shell: bash
         run: |
+          set -o pipefail
           godot --version
-          godot --headless --editor --path godot_port --quit
+          godot --headless --editor --path godot_port --quit 2>&1 | tee /tmp/godot.log
+          if grep -Eq 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/godot.log; then
+            echo "Godot reported script or project errors"
+            exit 1
+          fi
