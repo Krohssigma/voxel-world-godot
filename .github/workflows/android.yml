@@ -1,4 +1,4 @@
-name: Godot project validation
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -8,13 +8,13 @@ on:
       - '.github/workflows/android.yml'
 
 jobs:
-  validate:
+  android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Recover and unpack source archive
+      - name: Recover source project
         shell: bash
         run: |
           set -euo pipefail
@@ -23,30 +23,92 @@ jobs:
           test -s godot_port/project.godot
           test -s godot_port/scripts/main.gd
           test -s godot_port/main.tscn
-
-      - name: Apply Vector2i API correction
-        run: |
           sed -i 's/\.max_axis()/\.max_axis_index()/g' godot_port/scripts/main.gd
-          if grep -n '\.max_axis()' godot_port/scripts/main.gd; then
-            echo "Old invalid Vector2i method remains"
-            exit 1
-          fi
-          grep -n 'max_axis_index' godot_port/scripts/main.gd
 
-      - name: Install Godot 4
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Godot 4 and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.4.1
           use-dotnet: false
-          include-templates: false
+          include-templates: true
 
-      - name: Parse-check project and scripts
+      - name: Configure Android export preset
         shell: bash
+        run: |
+          cat > godot_port/export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="../build/voxel-world.apk"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          gradle_build/export_format=0
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="1.0"
+          package/unique_name="com.krohssigma.voxelworld"
+          package/name="Voxel World"
+          package/signed=true
+          screen/immersive_mode=true
+          screen/orientation=0
+          permissions/internet=false
+          EOF
+          mkdir -p build
+
+      - name: Validate project
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           set -o pipefail
           godot --version
-          godot --headless --editor --path godot_port --quit 2>&1 | tee /tmp/godot.log
-          if grep -Eq 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/godot.log; then
-            echo "Godot reported script or project errors"
+          godot --headless --editor --path godot_port --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -Eq 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/godot-import.log; then
+            echo "Godot project validation failed"
             exit 1
           fi
+
+      - name: Export ARM64 APK
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        run: |
+          set -o pipefail
+          godot --headless --path godot_port --export-debug "Android" build/voxel-world.apk 2>&1 | tee /tmp/godot-export.log
+          test -s build/voxel-world.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxel-world-android-apk
+          path: build/voxel-world.apk
+          if-no-files-found: error
+          retention-days: 14
