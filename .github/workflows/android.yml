@@ -27,6 +27,11 @@ jobs:
           test -s godot_port/scripts/main.gd
           test -s godot_port/main.tscn
           sed -i 's/\.max_axis()/\.max_axis_index()/g' godot_port/scripts/main.gd
+          if grep -q '^\[rendering\]' godot_port/project.godot; then
+            sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' godot_port/project.godot
+          else
+            printf '\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\n' >> godot_port/project.godot
+          fi
 
       - name: Install Java
         uses: actions/setup-java@v4
