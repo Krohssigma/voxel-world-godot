@@ -111,6 +111,7 @@ jobs:
           screen/orientation=0
           permissions/internet=false
           EOF
+          sed -i "s|keystore/debug=\"\"|keystore/debug=\"$HOME/.android/debug.keystore\"|" godot_port/export_presets.cfg
 
       - name: Validate project
         shell: bash
