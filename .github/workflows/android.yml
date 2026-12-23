@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --verbose --path godot_port --export-debug "Android" ../build/voxel-world.apk 2>&1 | tee /tmp/godot-export.log
+          godot --headless --verbose --path godot_port --install-android-build-template --export-debug "Android" ../build/voxel-world.apk 2>&1 | tee /tmp/godot-export.log
           test -s build/voxel-world.apk
 
       - name: Upload APK
