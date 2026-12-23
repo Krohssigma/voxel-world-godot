@@ -1,4 +1,4 @@
-name: Godot Android APK
+name: Godot project validation
 
 on:
   workflow_dispatch:
@@ -8,25 +8,27 @@ on:
       - '.github/workflows/android.yml'
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Unpack Godot project
+      - name: Unpack source archive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-          unzip -o voxel_world_godot_stage2_patch1.zip -d .
+          unzip -t voxel_world_godot_stage2_patch1.zip
+          unzip -oq voxel_world_godot_stage2_patch1.zip -d .
           test -f godot_port/project.godot
           test -f godot_port/scripts/main.gd
 
-      - name: Show project files
-        run: find godot_port -maxdepth 3 -type f -print
+      - name: Install Godot 4
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.4.1
+          use-dotnet: false
+          include-templates: false
 
-      - name: Build status
+      - name: Validate project and scripts
         run: |
-          echo "Source archive unpacked."
-          echo "A real Android export still requires a pinned Godot 4 engine, matching export templates, Android SDK, and an Android export preset."
-          echo "This workflow intentionally does not create a fake APK."
+          godot --version
+          godot --headless --editor --path godot_port --quit
